@@ -4,7 +4,7 @@
  * Plugin Name:       ACE Wind Turbine Dashboard
  * Plugin URI:        https://ambitioncommunityenergy.org/
  * Description:       Live data dashboard for the Ambition Community Energy wind turbine, powered by the ACE public data API. Add it with the [ace_wind_dashboard] shortcode, or add specified live readings with the "ACE Live Reading" block.
- * Version:           1.1.3
+ * Version:           1.1.4
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            Will Sabido
@@ -19,19 +19,53 @@ defined('ABSPATH') || exit;
 
 require_once __DIR__ . '/includes/class-ace-wind-live-reading.php';
 
+/**
+ * Settings, the [ace_wind_dashboard] shortcode, and a caching, whitelisting REST proxy in front of the
+ * ACE public data API.
+ *
+ * Array shapes used in the docblocks below:
+ *
+ * @phpstan-type Options     array{api_base: string, site_id: string, rated_kw: int, live_refresh: int, timezone: string}
+ * @phpstan-type Resolution  array{resolution: string, seconds: int, refresh: int, max_page: int, max_latest: int}
+ * @phpstan-type FieldInfo   array{name: string, label: string, unit: string}
+ * @phpstan-type AssetInfo   array{id: string, name: string, type: string}
+ * @phpstan-type FamilyInfo  array{family: string, label: string, scope: string, assets: list<string>, resolutions: list<Resolution>, fields: list<FieldInfo>}
+ * @phpstan-type Catalogue   array{site: string, assets: array<string, AssetInfo>, families: array<string, FamilyInfo>}
+ * @phpstan-type Candidate   array{label: string, utc: string, delta: int|null}
+ * @phpstan-type DiagnosisFailure array{ok: false, url: string, error: string}
+ * @phpstan-type DiagnosisSuccess array{ok: true, url: string, raw: list<int|float|string>, unit: string|null, unix: float, utc: string, local: string, server_now: int, delta: int, verdict: string, message: string, candidates: list<Candidate>, api_clock_skew?: int}
+ * @phpstan-type Diagnosis        DiagnosisFailure|DiagnosisSuccess
+ */
+
 final class ACE_Wind_Dashboard
 {
 
-	const VERSION = '1.1.3';
+	/** Plugin version; also used to cache-bust the enqueued scripts and styles. */
+	const VERSION = '1.1.4';
+
+	/** Name of the option that stores the plugin settings. */
 	const OPT     = 'ace_wind_options';
+
+	/** REST namespace of the proxy routes (/wp-json/ace-wind/v1/...). */
 	const NS      = 'ace-wind/v1';
 
-	/** Hard limits that keep requests to the upstream API small and polite. */
-	const MAX_POINTS = 14000; // Maximum points per chart request.
-	const MAX_PAGES  = 12;   // Maximum sequential upstream pages per request.
+	/** Hard limit on points in one chart request. */
+	const MAX_POINTS = 12000;
 
+	/** Hard limit on sequential upstream pages fetched for one chart request. */
+	const MAX_PAGES  = 12;
+
+	/** Seconds from 1601-01-01 (the Windows FILETIME epoch) to 1970-01-01. */
+	const FILETIME_EPOCH = 11644473600;
+
+	/** @var self|null The single instance, created by instance(). */
 	private static ?self $instance = null;
 
+	/**
+	 * The plugin's single instance (created, and its hooks registered, on first call).
+	 *
+	 * @return self
+	 */
 	public static function instance(): self
 	{
 		if (null === self::$instance) {
@@ -40,6 +74,7 @@ final class ACE_Wind_Dashboard
 		return self::$instance;
 	}
 
+	/** Registers every WordPress hook the plugin uses. */
 	private function __construct()
 	{
 		add_shortcode('ace_wind_dashboard', array($this, 'shortcode'));
@@ -57,9 +92,14 @@ final class ACE_Wind_Dashboard
 	 * Options
 	 * ------------------------------------------------------------------- */
 
-	public function opts()
+	/**
+	 * The saved settings, with defaults filled in.
+	 *
+	 * @return array{api_base: string, site_id: string, rated_kw: int, live_refresh: int, timezone: string}
+	 */
+	public function opts(): array
 	{
-		return wp_parse_args(
+		$o = wp_parse_args(
 			get_option(self::OPT, array()),
 			array(
 				'api_base'     => 'https://ace-api.duckdns.org',
@@ -69,13 +109,22 @@ final class ACE_Wind_Dashboard
 				'timezone'     => 'Europe/London',
 			)
 		);
+		// Cast so the declared types hold even if the stored option is malformed.
+		return array(
+			'api_base'     => (string) $o['api_base'],
+			'site_id'      => (string) $o['site_id'],
+			'rated_kw'     => (int) $o['rated_kw'],
+			'live_refresh' => (int) $o['live_refresh'],
+			'timezone'     => (string) $o['timezone'],
+		);
 	}
 
 	/* ---------------------------------------------------------------------
 	 * Front end: assets + shortcode
 	 * ------------------------------------------------------------------- */
 
-	public function register_assets()
+	/** Registers (does not enqueue) the chart library and the dashboard's own script and style. */
+	public function register_assets(): void
 	{
 		$u = plugin_dir_url(__FILE__) . 'assets/';
 		wp_register_style('uplot', $u . 'vendor/uPlot.min.css', array(), '1.6.31');
@@ -84,7 +133,14 @@ final class ACE_Wind_Dashboard
 		wp_register_script('ace-wind-dashboard', $u . 'js/dashboard.js', array('uplot'), self::VERSION, true);
 	}
 
-	public function shortcode(array $atts = [])
+	/**
+	 * Render the [ace_wind_dashboard] shortcode: a container the front-end script turns into the dashboard.
+	 *
+	 * @param array<string, string>|string $atts Shortcode attributes (WordPress passes '' when there are none):
+	 *                                           title, family, field, compare, range, height, tiles, controls.
+	 * @return string HTML.
+	 */
+	public function shortcode($atts): string
 	{
 		$a = shortcode_atts(
 			array(
@@ -97,7 +153,7 @@ final class ACE_Wind_Dashboard
 				'tiles'    => 'yes',
 				'controls' => 'yes',
 			),
-			$atts,
+			is_array($atts) ? $atts : array(),
 			'ace_wind_dashboard'
 		);
 
@@ -120,7 +176,7 @@ final class ACE_Wind_Dashboard
 			'tz'          => $o['timezone'],
 		);
 
-		return '<div class="acewd" data-config="' . esc_attr(wp_json_encode($cfg)) . '">'
+		return '<div class="acewd" data-config="' . esc_attr((string) wp_json_encode($cfg)) . '">'
 			. '<noscript>' . esc_html__('Please enable JavaScript to see the live wind turbine dashboard.', 'ace-wind-dashboard') . '</noscript>'
 			. '<p class="acewd-loading">' . esc_html__('Loading turbine data…', 'ace-wind-dashboard') . '</p>'
 			. '</div>';
@@ -130,7 +186,8 @@ final class ACE_Wind_Dashboard
 	 * REST proxy (public, read-only, cached, whitelisted)
 	 * ------------------------------------------------------------------- */
 
-	public function register_routes()
+	/** Registers the two public, read-only routes: /catalogue and /data. */
+	public function register_routes(): void
 	{
 		register_rest_route(
 			self::NS,
@@ -162,7 +219,15 @@ final class ACE_Wind_Dashboard
 		);
 	}
 
-	private function error(string $code, string $message, int $status, int $retry = 0)
+	/**
+	 * Build a WP_Error carrying the HTTP status (and optional Retry-After) for error_response().
+	 *
+	 * @param string $code    Machine-readable code, e.g. "ace_upstream".
+	 * @param string $message Human-readable reason.
+	 * @param int    $status  HTTP status to answer with.
+	 * @param int    $retry   Seconds the client should wait before retrying; 0 for none.
+	 */
+	private function error(string $code, string $message, int $status, int $retry = 0): WP_Error
 	{
 		return new WP_Error($code, $message, array('status' => $status, 'retry' => $retry));
 	}
@@ -170,6 +235,9 @@ final class ACE_Wind_Dashboard
 	/**
 	 * Mark a response as uncacheable by browsers, CDNs and WordPress cache plugins.
 	 * Live readings must never be served from a cache; our own transients already protect the upstream API.
+	 * 
+	 * @param WP_REST_Response $resp The response to mark.
+	 * @return WP_REST_Response The same response, for chaining.
 	 */
 	private function no_cache(WP_REST_Response $resp): WP_REST_Response
 	{
@@ -183,9 +251,15 @@ final class ACE_Wind_Dashboard
 		return $resp;
 	}
 
-	/** Convert a WP_Error into a REST response, passing Retry-After through. */
-	private function error_response(WP_Error $e)
+	/**
+	 * Convert a WP_Error from error() into a REST response, passing Retry-After through.
+	 *
+	 * @param WP_Error $e Error created by error().
+	 * @return WP_REST_Response JSON body {error: string, code: string}; never cacheable.
+	 */
+	private function error_response(WP_Error $e): WP_REST_Response
 	{
+		/** @var array{status?: int, retry?: int}|null $d Set by error(). */
 		$d      = $e->get_error_data();
 		$status = isset($d['status']) ? (int) $d['status'] : 502;
 		$resp   = new WP_REST_Response(array('error' => $e->get_error_message(), 'code' => $e->get_error_code()), $status);
@@ -198,7 +272,10 @@ final class ACE_Wind_Dashboard
 	/**
 	 * GET from the ACE API with caching, stale-on-error and Retry-After handling.
 	 *
-	 * @return array|WP_Error Decoded JSON body.
+	 * @param string                    $path  Path on the API, e.g. "/v1/families".
+	 * @param array<string, int|string> $query Query-string arguments (may be empty).
+	 * @param int                       $ttl   Seconds to cache a successful answer.
+	 * @return array<string, mixed>|WP_Error Decoded JSON body (without its "attribution" block), or an error.
 	 */
 	private function upstream(string $path, array $query, int $ttl)
 	{
@@ -209,10 +286,12 @@ final class ACE_Wind_Dashboard
 		}
 		$key = 'ace_wind_' . md5($url);
 
+		/** @var array<string, mixed>|false $hit */
 		$hit = get_transient($key);
 		if (false !== $hit) {
 			return $hit;
 		}
+		/** @var array<string, mixed>|false $stale Last good answer, kept for an hour in case the API fails. */
 		$stale = get_transient($key . '_s');
 
 		$until = (int) get_transient('ace_wind_backoff');
@@ -243,6 +322,7 @@ final class ACE_Wind_Dashboard
 			return false !== $stale ? $stale : $this->error('ace_rate_limited', 'The data service is busy. Please retry shortly.', 429, $ra);
 		}
 
+		/** @var mixed $body Whatever the API sent: usually an array, but null/scalar if the body was not JSON. */
 		$body = json_decode(wp_remote_retrieve_body($res), true);
 		if (200 !== $code || ! is_array($body)) {
 			if (false !== $stale) {
@@ -263,11 +343,11 @@ final class ACE_Wind_Dashboard
 	 * The most useful human-readable reason in an upstream error body: {error:{message}}, {error:"..."},
 	 * {detail:"..."}, FastAPI-style {detail:[{msg}]} or {message:"..."}; otherwise a generic sentence.
 	 *
-	 * @param mixed $body Decoded upstream response; may be any JSON value.
-	 * @param int   $code HTTP response code.
-	 * @return string
+	 * @param mixed $body Decoded JSON error body (anything json_decode can return, including null).
+	 * @param int   $code HTTP status of the upstream response.
+	 * @return string Plain text, at most 200 characters.
 	 */
-	private static function upstream_message($body, $code)
+	private static function upstream_message($body, int $code): string
 	{
 		$generic = ($code >= 400 && $code < 500)
 			? 'The data service rejected the request (HTTP ' . (int) $code . ').'
@@ -288,7 +368,7 @@ final class ACE_Wind_Dashboard
 			if (is_string($c) && '' !== trim($c)) {
 				// Drop real HTML tags only ("<" followed by a letter, "/" or "!"): a bare "<" ("must be <= 1000") is text, and the
 				// browser shows this message as plain text.
-				$c = trim(preg_replace('/\s+/', ' ', preg_replace('/<\/?[a-zA-Z!][^>]*>/', '', $c)));
+				$c = trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/<\/?[a-zA-Z!][^>]*>/', '', $c)));
 				if ('' !== $c) {
 					return mb_substr($c, 0, 200);
 				}
@@ -299,7 +379,12 @@ final class ACE_Wind_Dashboard
 
 	/* ---- Catalogue --------------------------------------------------- */
 
-	private static function res_seconds(string $r)
+	/**
+	 * Length in seconds of a resolution name such as "1s", "10m" or "daily"; 0 if unrecognised.
+	 *
+	 * @param string $r Resolution name from the API.
+	 */
+	private static function res_seconds(string $r): int
 	{
 		if (preg_match('/^(\d+)s$/', $r, $m)) {
 			return (int) $m[1];
@@ -313,9 +398,13 @@ final class ACE_Wind_Dashboard
 		return 0;
 	}
 
-	private static function family_labels()
+	/**
+	 * Friendly names for known data sets, in the order the "Data" pull-down lists them.
+	 *
+	 * @return array<string, string> Family name => label.
+	 */
+	private static function family_labels(): array
 	{
-		// Ordered: this is the order of the "Data" pull-down.
 		return array(
 			'site_instantaneous'      => 'Site – live power & wind',
 			'wec_instantaneous'       => 'Turbine – live signals',
@@ -331,7 +420,12 @@ final class ACE_Wind_Dashboard
 		);
 	}
 
-	/** Build (and cache) the trimmed catalogue used for the pull-down menus and validation. */
+	/**
+	 * Build (and cache) the trimmed catalogue used for the pull-down menus and for validating requests.
+	 *
+	 * @return array{site: string, assets: array<string, array{id: string, name: string, type: string}>, families: array<string, array{family: string, label: string, scope: string, assets: list<string>, resolutions: list<array{resolution: string, seconds: int, refresh: int, max_page: int, max_latest: int}>, fields: list<array{name: string, label: string, unit: string}>}>}|WP_Error
+	 *         The catalogue (see the Catalogue shape above), or the error that prevented building it.
+	 */
 	private function get_catalogue()
 	{
 		$o      = $this->opts();
@@ -385,12 +479,13 @@ final class ACE_Wind_Dashboard
 
 			$res = array();
 			foreach ($f['capabilities'] as $c) {
-				$s = self::res_seconds($c['resolution'] ?? '');
+				$name_r = isset($c['resolution']) && is_string($c['resolution']) ? $c['resolution'] : '';
+				$s      = self::res_seconds($name_r);
 				if (! $s) {
 					continue;
 				}
 				$res[] = array(
-					'resolution' => $c['resolution'],
+					'resolution' => $name_r,
 					'seconds'    => $s,
 					'refresh'    => (int) ($c['recommended_refresh_seconds'] ?? max(1, $s)),
 					'max_page'   => (int) ($c['maximum_page_records'] ?? 1000),
@@ -455,7 +550,12 @@ final class ACE_Wind_Dashboard
 		return $cat;
 	}
 
-	public function rest_catalogue()
+	/**
+	 * REST callback for GET /catalogue: the data sets, measurements and resolutions the dashboard can offer.
+	 *
+	 * @return WP_REST_Response JSON {site, assets[], families[]}, or an error response.
+	 */
+	public function rest_catalogue(): WP_REST_Response
 	{
 		$cat = $this->get_catalogue();
 		if (is_wp_error($cat)) {
@@ -475,7 +575,10 @@ final class ACE_Wind_Dashboard
 	/* ---- Data -------------------------------------------------------- */
 
 	/**
-	 * @param int|float|string|null $v
+	 * Normalise a request's start/end value (ISO-8601 text or epoch seconds) to "YYYY-MM-DDTHH:MM:SSZ".
+	 *
+	 * @param mixed $v Epoch seconds (int or numeric string) or any text strtotime() understands.
+	 * @return string|null UTC ISO-8601, or null if the value could not be read as a time.
 	 */
 	private static function to_iso($v): ?string
 	{
@@ -483,14 +586,14 @@ final class ACE_Wind_Dashboard
 		return $t ? gmdate('Y-m-d\TH:i:s\Z', $t) : null;
 	}
 
-	/** Seconds from 1601-01-01 (Windows FILETIME epoch) to 1970-01-01. */
-	const FILETIME_EPOCH = 11644473600;
-
 	/**
 	 * Candidate encodings of an integer timestamp: label => [ divisor to get seconds, epoch shift in seconds ].
 	 * The API schema only says "integer", so we identify the unit by which reading lands in 2000-2100.
+	 *
+	 * @return array<string, array{0: int|float, 1: int}> Encoding name => [ divisor, epoch shift ], so
+	 *         unix_seconds = raw / divisor - shift.
 	 */
-	private static function ts_encodings()
+	private static function ts_encodings(): array
 	{
 		return array(
 			'seconds'      => array(1, 0),
@@ -504,10 +607,11 @@ final class ACE_Wind_Dashboard
 	/**
 	 * Work out the unit of a raw timestamp.
 	 *
-	 * @param int|float|string $raw Raw timestamp value from the API.
-	 * @return array|null [ label, unix_seconds ], or null if no unit puts it between 2000 and 2100.
+	 * @param int|float|string $raw Timestamp exactly as the API returned it.
+	 * @return array{0: string, 1: float}|null [ encoding name, Unix seconds ], or null if no unit puts it
+	 *         between the years 2000 and 2100.
 	 */
-	public static function detect_ts($raw)
+	public static function detect_ts($raw): ?array
 	{
 		$raw = (float) $raw;
 		foreach (self::ts_encodings() as $label => $enc) {
@@ -522,10 +626,10 @@ final class ACE_Wind_Dashboard
 	/**
 	 * Normalise an API integer timestamp to Unix seconds.
 	 *
-	 * @param int|float|string|null $t
-	 * @return float
+	 * @param int|float|string $t Timestamp exactly as the API returned it.
+	 * @return float Unix seconds (fractions are kept).
 	 */
-	private static function norm_ts($t)
+	private static function norm_ts($t): float
 	{
 		$d = self::detect_ts($t);
 		if ($d) {
@@ -541,9 +645,13 @@ final class ACE_Wind_Dashboard
 	/**
 	 * Fetch the newest few readings straight from the API (no cache) and explain what the timestamps mean.
 	 *
-	 * @return array { ok, error?, url, raw[], unit, unix, utc, local, server_now, delta, verdict, message, candidates[], api_clock_skew? }
+	 * Returns the failure shape ("ok" false with an "error" message) or the success shape (see the Diagnosis
+	 * types above); "delta" is the newest reading minus the server clock, in seconds, and "api_clock_skew"
+	 * appears only when the API sent a Date header.
+	 *
+	 * @return array{ok: false, url: string, error: string}|array{ok: true, url: string, raw: list<int|float|string>, unit: string|null, unix: float, utc: string, local: string, server_now: int, delta: int, verdict: string, message: string, candidates: list<array{label: string, utc: string, delta: int|null}>, api_clock_skew?: int}
 	 */
-	public function diagnose()
+	public function diagnose(): array
 	{
 		$o   = $this->opts();
 		$url = untrailingslashit($o['api_base']) . '/v1/sites/' . rawurlencode($o['site_id'])
@@ -557,43 +665,31 @@ final class ACE_Wind_Dashboard
 				'user-agent' => 'ACE-Wind-Dashboard-WP/' . self::VERSION . '; ' . home_url('/'),
 			)
 		);
-		$out = array('ok' => false, 'url' => $url);
 		if (is_wp_error($res)) {
-			$out['error'] = 'Could not reach the API: ' . $res->get_error_message();
-			return $out;
+			return array('ok' => false, 'url' => $url, 'error' => 'Could not reach the API: ' . $res->get_error_message());
 		}
 		$code = (int) wp_remote_retrieve_response_code($res);
+		/** @var mixed $body */
 		$body = json_decode(wp_remote_retrieve_body($res), true);
 		if (200 !== $code || ! is_array($body)) {
-			$out['error'] = 'The API answered HTTP ' . $code . '.';
-			return $out;
+			return array('ok' => false, 'url' => $url, 'error' => 'The API answered HTTP ' . $code . '.');
 		}
+		/** @var list<int|float|string> $raw */
 		$raw = array_values((array) ($body['timestamps'] ?? array()));
 		if (! $raw) {
-			$out['error'] = 'The API returned no records for site_instantaneous.';
-			return $out;
+			return array('ok' => false, 'url' => $url, 'error' => 'The API returned no records for site_instantaneous.');
 		}
 
 		$server_now = time();
 		$newest     = end($raw);
 		$det        = self::detect_ts($newest);
 		$unix       = $det ? $det[1] : self::norm_ts($newest);
+		$delta      = (int) round($unix - $server_now);
 
-		// array_merge, not "+=": the union operator would keep the initial 'ok' => false.
-		$out = array_merge($out, array(
-			'ok'         => true,
-			'raw'        => $raw,
-			'unit'       => $det ? $det[0] : null,
-			'unix'       => $unix,
-			'utc'        => self::fmt_utc($unix),
-			'server_now' => $server_now,
-			'delta'      => (int) round($unix - $server_now),
-		));
 		try {
-			$tz           = new DateTimeZone($o['timezone']);
-			$out['local'] = (new DateTime('@' . (int) $unix))->setTimezone($tz)->format('Y-m-d H:i:s T');
+			$local = (new DateTime('@' . (int) $unix))->setTimezone(new DateTimeZone($o['timezone']))->format('Y-m-d H:i:s T');
 		} catch (Exception $e) {
-			$out['local'] = '';
+			$local = '';
 		}
 
 		// How would each possible encoding read this number, and which one matches "now"?
@@ -606,22 +702,38 @@ final class ACE_Wind_Dashboard
 				'delta'  => abs($u) < 253402300799 ? (int) round($u - $server_now) : null,
 			);
 		}
-		$out['candidates'] = $cands;
+
+		list($verdict, $message) = self::verdict($det, $delta);
+		$out = array(
+			'ok'         => true,
+			'url'        => $url,
+			'raw'        => $raw,
+			'unit'       => $det ? $det[0] : null,
+			'unix'       => $unix,
+			'utc'        => self::fmt_utc($unix),
+			'local'      => $local,
+			'server_now' => $server_now,
+			'delta'      => $delta,
+			'verdict'    => $verdict,
+			'message'    => $message,
+			'candidates' => $cands,
+		);
 
 		// Compare WordPress's clock with the API's own clock (HTTP Date header).
 		$date = wp_remote_retrieve_header($res, 'date');
-		if ($date && strtotime($date)) {
-			$out['api_clock_skew'] = strtotime($date) - $server_now;
+		if (is_string($date) && strtotime($date)) {
+			$out['api_clock_skew'] = (int) strtotime($date) - $server_now;
 		}
 
-		list($out['verdict'], $out['message']) = self::verdict($det, $out['delta']);
 		return $out;
 	}
 
 	/**
+	 * Format Unix seconds as "YYYY-MM-DD HH:MM:SS UTC", or "out of range" for absurd values.
+	 *
 	 * @param float|int $unix Unix timestamp.
 	 */
-	private static function fmt_utc($unix)
+	private static function fmt_utc($unix): string
 	{
 		return abs($unix) < 253402300799 ? gmdate('Y-m-d H:i:s', (int) $unix) . ' UTC' : 'out of range';
 	}
@@ -629,10 +741,12 @@ final class ACE_Wind_Dashboard
 	/**
 	 * Classify the gap between the newest reading and the server clock.
 	 *
-	 * @param array|null $det Timestamp detection result: [unit label, Unix timestamp].
-	 * @param int         $delta Difference between the reading and server clock, in seconds.
+	 * @param array{0: string, 1: float}|null $det   Result of detect_ts() for the newest reading.
+	 * @param int                             $delta Newest reading minus the server clock, in seconds.
+	 * @return array{0: string, 1: string} [ verdict, explanation ]; the verdict is one of
+	 *         "ok", "offset" (a clean multiple of 15 minutes), "stale" or "unrecognised".
 	 */
-	private static function verdict($det, $delta)
+	private static function verdict(?array $det, int $delta): array
 	{
 		if (! $det) {
 			return array('unrecognised', 'The timestamp is not a plausible date (2000-2100) in seconds, milliseconds, microseconds, nanoseconds or Windows FILETIME. See the table of interpretations and report which row matches the current time.');
@@ -657,7 +771,20 @@ final class ACE_Wind_Dashboard
 		));
 	}
 
-	public function rest_data(WP_REST_Request $r)
+	/**
+	 * REST callback for GET /data: validates the request against the catalogue (this is not an open proxy),
+	 * fetches the newest rows or a time window from the API, and returns them column-wise.
+	 *
+	 * Request arguments: family, resolution and fields (comma-separated) are required; asset is optional;
+	 * give exactly one of limit (newest N rows), span (last N seconds) or start + end (ISO-8601 or epoch).
+	 *
+	 * @param WP_REST_Request $r The request.
+	 * @return WP_REST_Response On success JSON
+	 *         {family: string, resolution: string, seconds: int, fields: array<string, FieldInfo>,
+	 *         timestamps: list<float>, series: array<string, list<int|float|null>>, truncated: bool};
+	 *         otherwise {error: string, code: string} with an HTTP error status.
+	 */
+	public function rest_data(WP_REST_Request $r): WP_REST_Response
 	{
 		$cat = $this->get_catalogue();
 		if (is_wp_error($cat)) {
@@ -706,7 +833,9 @@ final class ACE_Wind_Dashboard
 
 		$limit = (int) $r['limit'];
 		$span  = (int) $r['span'];
+		/** @var list<float> $ts Timestamps in Unix seconds, accumulated across pages. */
 		$ts    = array();
+		/** @var array<string, list<int|float|null>> $ser Values per field, aligned with $ts. */
 		$ser   = array_fill_keys($fields, array());
 		$trunc = false;
 
@@ -739,8 +868,10 @@ final class ACE_Wind_Dashboard
 				$end    = (int) (ceil($now / $bucket) * $bucket);
 				$start  = $end - $span;
 			} else {
-				$start = self::to_iso($r['start']) ? strtotime(self::to_iso($r['start'])) : 0;
-				$end   = self::to_iso($r['end']) ? strtotime(self::to_iso($r['end'])) : 0;
+				$start_iso = self::to_iso($r['start']);
+				$end_iso   = self::to_iso($r['end']);
+				$start     = null !== $start_iso ? (int) strtotime($start_iso) : 0;
+				$end       = null !== $end_iso ? (int) strtotime($end_iso) : 0;
 			}
 			if ($start <= 0 || $end <= $start) {
 				return $this->error_response($this->error('ace_bad_range', 'Invalid time range.', 400));
@@ -795,7 +926,16 @@ final class ACE_Wind_Dashboard
 		return $this->no_cache($resp);
 	}
 
-	private function merge_page(array $b, array $fields, array &$ts, array &$ser)
+	/**
+	 * Append one upstream page to the accumulated columns, keeping every series aligned with the timestamps
+	 * (missing or non-numeric values become null).
+	 *
+	 * @param array{timestamps?: array<int|float|string>, series?: array<string, array<mixed>>} $b Upstream page.
+	 * @param list<string>                         $fields Requested field names.
+	 * @param list<float>                          $ts     Timestamps so far (appended to, in Unix seconds).
+	 * @param array<string, list<int|float|null>>  $ser    Values per field so far (appended to).
+	 */
+	private function merge_page(array $b, array $fields, array &$ts, array &$ser): void
 	{
 		$bt = (array) ($b['timestamps'] ?? array());
 		$n  = count($bt);
@@ -815,24 +955,40 @@ final class ACE_Wind_Dashboard
 	 * Admin: settings page
 	 * ------------------------------------------------------------------- */
 
+	/**
+	 * Adds a "Settings" link to the plugin's row on the Plugins screen.
+	 *
+	 * @param array<int|string, string> $links Existing action links.
+	 * @return array<int|string, string> The links with "Settings" first.
+	 */
 	public function action_links(array $links): array
 	{
 		array_unshift($links, '<a href="' . esc_url(admin_url('options-general.php?page=ace-wind-dashboard')) . '">' . esc_html__('Settings', 'ace-wind-dashboard') . '</a>');
 		return $links;
 	}
 
-	public function admin_menu()
+	/** Adds Settings > ACE Wind Dashboard. */
+	public function admin_menu(): void
 	{
 		add_options_page('ACE Wind Dashboard', 'ACE Wind Dashboard', 'manage_options', 'ace-wind-dashboard', array($this, 'settings_page'));
 	}
 
-	public function admin_init()
+
+	/** Adds Settings > ACE Wind Dashboard. */
+	public function admin_init(): void
 	{
 		register_setting('ace_wind', self::OPT, array('sanitize_callback' => array($this, 'sanitize')));
 	}
 
-	public function sanitize(array $in): array
+	/**
+	 * Settings sanitiser: whitelists and clamps every setting, and clears cached API data.
+	 *
+	 * @param mixed $in The submitted option value (an array when the form is used normally).
+	 * @return array{api_base: string, site_id: string, rated_kw: int, live_refresh: int, timezone: string}
+	 */
+	public function sanitize($in): array
 	{
+		$in  = is_array($in) ? $in : array();
 		$d   = $this->opts();
 		$out = array();
 
@@ -849,14 +1005,16 @@ final class ACE_Wind_Dashboard
 		return $out;
 	}
 
-	private function clear_cache()
+	/** Deletes every cached API response (transient) the plugin has stored. */
+	private function clear_cache(): void
 	{
 		global $wpdb;
 		$wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_ace\_wind\_%' OR option_name LIKE '\_transient\_timeout\_ace\_wind\_%'"); // phpcs:ignore
 		wp_cache_flush();
 	}
 
-	public function handle_clear_cache()
+	/** Handler for the "Clear cached API data" button (admin-post.php); redirects back and exits. */
+	public function handle_clear_cache(): void
 	{
 		if (! current_user_can('manage_options')) {
 			wp_die(esc_html__('Not allowed.', 'ace-wind-dashboard'));
@@ -867,7 +1025,8 @@ final class ACE_Wind_Dashboard
 		exit;
 	}
 
-	public function settings_page()
+	/** Prints the Settings > ACE Wind Dashboard screen. */
+	public function settings_page(): void
 	{
 		if (! current_user_can('manage_options')) {
 			return;
@@ -900,13 +1059,13 @@ final class ACE_Wind_Dashboard
 					</tr>
 					<tr>
 						<th scope="row"><label for="ace_rated">Turbine rated power (kW)</label></th>
-						<td><input type="number" min="1" id="ace_rated" class="small-text" name="<?php echo esc_attr(self::OPT); ?>[rated_kw]" value="<?php echo esc_attr($o['rated_kw']); ?>">
+						<td><input type="number" min="1" id="ace_rated" class="small-text" name="<?php echo esc_attr(self::OPT); ?>[rated_kw]" value="<?php echo esc_attr((string) $o['rated_kw']); ?>">
 							<p class="description">Used for the "% of rated output" gauge. The ACE turbine is 4.2&nbsp;MW.</p>
 						</td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="ace_live">Live refresh (seconds)</label></th>
-						<td><input type="number" min="1" max="60" id="ace_live" class="small-text" name="<?php echo esc_attr(self::OPT); ?>[live_refresh]" value="<?php echo esc_attr($o['live_refresh']); ?>">
+						<td><input type="number" min="1" max="60" id="ace_live" class="small-text" name="<?php echo esc_attr(self::OPT); ?>[live_refresh]" value="<?php echo esc_attr((string) $o['live_refresh']); ?>">
 							<p class="description">How often each visitor's browser asks for new 1-second data. Responses are cached on your server for 1&nbsp;second, so the API is called at most about once per second however many visitors you have.</p>
 						</td>
 					</tr>
@@ -927,7 +1086,8 @@ final class ACE_Wind_Dashboard
 			<p>Reads the newest record straight from the API and shows how its timestamp is interpreted. Use this if times on the dashboard look wrong.</p>
 			<?php
 			$diag_url = wp_nonce_url(admin_url('options-general.php?page=ace-wind-dashboard&ace_diag=1'), 'ace_wind_diag');
-			if (isset($_GET['ace_diag']) && check_admin_referer('ace_wind_diag')) { // phpcs:ignore
+			if (isset($_GET['ace_diag'])) { // phpcs:ignore
+				check_admin_referer('ace_wind_diag'); // Stops the request (wp_die) if the nonce is missing or wrong.
 				$this->render_diagnostics($this->diagnose());
 			}
 			?>
@@ -935,10 +1095,10 @@ final class ACE_Wind_Dashboard
 
 			<hr>
 			<h2>Shortcode options</h2>
-			<p><code>[ace_wind_dashboard title="Our turbine" family="site_instantaneous" field="aggregate_active_power" compare="aggregate_wind_speed" range="999" height="420" tiles="yes" controls="yes"]</code></p>
+			<p><code>[ace_wind_dashboard title="Our turbine" family="site_instantaneous" field="aggregate_active_power" compare="aggregate_wind_speed" range="1800" height="420" tiles="yes" controls="yes"]</code></p>
 			<ul style="list-style:disc;margin-left:2em">
 				<li><code>family</code>, <code>field</code>, <code>compare</code> – initial data set and measurements (names as in the API's <code>/v1/families</code>). Use <code>compare=""</code> for a single line.</li>
-				<li><code>range</code> – initial period in seconds (e.g. <code>3600</code> = 1 hour, <code>86400</code> = 24 hours). - Max range: 999 due to API limitations.</li>
+				<li><code>range</code> – initial period in seconds (e.g. <code>3600</code> = 1 hour, <code>86400</code> = 24 hours).</li>
 				<li><code>tiles="no"</code> hides the live summary tiles; <code>controls="no"</code> hides the pull-down menus.</li>
 			</ul>
 
@@ -957,8 +1117,13 @@ final class ACE_Wind_Dashboard
 <?php
 	}
 
-	/** Print the result of diagnose() as an admin notice plus a table of interpretations. */
-	private function render_diagnostics(array $d)
+	/**
+	 * Print the result of diagnose() as an admin notice plus a table of interpretations.
+	 *
+	 * @param array{ok: false, url: string, error: string}|array{ok: true, url: string, raw: list<int|float|string>, unit: string|null, unix: float, utc: string, local: string, server_now: int, delta: int, verdict: string, message: string, candidates: list<array{label: string, utc: string, delta: int|null}>, api_clock_skew?: int} $d
+	 *        Result of diagnose().
+	 */
+	private function render_diagnostics(array $d): void
 	{
 		if (empty($d['ok'])) {
 			echo '<div class="notice notice-error inline"><p>' . esc_html($d['error']) . '</p></div>';

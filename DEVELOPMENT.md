@@ -52,3 +52,21 @@ fails ("Stale bundle") if you forget.
 3. `npm run build`, then `npm run check` and `phpunit`.
 
 Anything else the API offers is already available through "Other measurement...", which needs no code.
+
+## Static analysis (PHP)
+
+`ACE_Wind_Dashboard` is fully typed: native parameter, return and property types (PHP 7.4 compatible) plus PHPDoc array
+shapes defined once in the class docblock (`@phpstan-type Options`, `Catalogue`, `Diagnosis`, ...). It is checked with
+[PHPStan](https://phpstan.org) at **level 8** using the WordPress stubs:
+
+    composer install
+    composer analyse        # phpstan analyse (config: phpstan.neon.dist)
+
+A few parameters/returns intentionally have no native type because PHP 7.4 has no union types or `mixed`
+(for example `shortcode( $atts )`, which WordPress calls with `''` or an array, and `upstream()`, which returns an
+array or a `WP_Error`). They are documented with `@param`/`@return`, and `tests/Unit/TypeContractTest.php` keeps the list
+explicit: adding an untyped parameter or return type fails that test unless it is listed there with a reason.
+
+Level 9 additionally flags every use of `mixed`, almost all of it in the code that walks decoded API JSON
+(`get_catalogue()`). That code is already defensive (`??`, casts); making it provably typed would mean validating each
+field explicitly, which is a possible future hardening rather than missing type information.

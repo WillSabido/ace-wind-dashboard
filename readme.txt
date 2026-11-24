@@ -4,7 +4,7 @@ Tags: wind, energy, dashboard, chart, renewable, live data
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.3
+Stable tag: 1.1.4
 License: GPLv2 or later
 
 Live data dashboard for the Ambition Community Energy wind turbine, powered by the ACE public data API.
@@ -43,6 +43,9 @@ The data service refused the request, usually because the time period is too lon
 Open Settings > ACE Wind Dashboard > Diagnostics and click "Check timestamps now".
 
 == Changelog ==
+= 1.1.4 =
+Internal: full type information for the main plugin class (PHP parameter, return and property types, plus PHPDoc array shapes), checked with PHPStan at level 8. Settings read from the database are now always returned with the documented types, and the settings page's timestamp check builds its result in one place. No visible changes.
+
 = 1.1.3 =
 Fixed the chart failing with "HTTP 400 ace_upstream" for periods of 1000 seconds or more: the API allows at most its page size (1000 rows at 1-second resolution) per "latest" request even though it advertises 2000, so the plugin now uses the lower limit and falls back to the paged range endpoint if the API still refuses. When the data service rejects a request, the chart area now shows a clear explanation (what was said, what to try, and a reference code) instead of staying blank, and the identical request is no longer retried. Loading and "no data" notes are now visible before the first chart is drawn. The API's own error text is passed through.
 

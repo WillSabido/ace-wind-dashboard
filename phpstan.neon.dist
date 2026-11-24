@@ -1,0 +1,10 @@
+# Static analysis for the PHP side. Run: composer install && composer analyse
+parameters:
+    level: 8
+    paths:
+        - ace-wind-dashboard.php
+    scanFiles:
+        - includes/class-ace-wind-live-reading.php
+        - vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
+    bootstrapFiles:
+        - tests/phpstan-bootstrap.php
