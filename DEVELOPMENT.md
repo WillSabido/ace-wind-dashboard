@@ -39,6 +39,14 @@ committed so the plugin works straight from a zip with no build step.
 Always run `npm run build` after editing `src/` and commit the regenerated bundle; the test suite
 fails ("Stale bundle") if you forget.
 
+## Deployment
+
+    composer install --no-dev --prefer-dist --optimize-autoloader
+
+If installing node_packages within a production environment ensure NPM_ENV is configured for production or omit dev dependencies with `--omit=dev`. Shouldn't be needed though, not tested, build probably won't run. TODO: Maybe configure this in future.
+
+    npm install --omit=dev
+
 ## Notes
 
 - Target is ES2018 (all evergreen browsers). The old script was ES5-style; neither ever supported IE11 (`fetch`, `Intl`).

@@ -2,7 +2,7 @@
 	"name": "ace-wind-dashboard",
 	"version": "1.2.0",
 	"private": true,
-	"description": "Front-end tests for the ACE Wind Turbine Dashboard WordPress plugin",
+	"description": "TypeScript build, type checking, front-end tests, verification and coverage for the ACE Wind Turbine Dashboard WordPress plugin",
 	"scripts": {
 		"build": "node scripts/build.mjs",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
