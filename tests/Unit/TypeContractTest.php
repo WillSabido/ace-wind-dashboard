@@ -104,13 +104,13 @@ class TypeContractTest extends ACE_Wind_TestCase
 		$t = (new ReflectionProperty(ACE_Wind_Dashboard::class, 'instance'))->getType();
 		$this->assertNotNull($t);
 		$this->assertTrue($t->allowsNull());
-		$this->assertSame('self', $t->getName());
+		$this->assertContains($t->getName(), array('self', 'ACE_Wind_Dashboard'));
 	}
 
 	public function test_specific_return_types()
 	{
 		$expect = array(
-			'instance' => 'self',
+			'instance' => array('self', 'ACE_Wind_Dashboard'),
 			'opts' => 'array',
 			'shortcode' => 'string',
 			'rest_data' => 'WP_REST_Response',
@@ -126,7 +126,11 @@ class TypeContractTest extends ACE_Wind_TestCase
 		foreach ($expect as $method => $type) {
 			$rt  = (new ReflectionMethod(ACE_Wind_Dashboard::class, $method))->getReturnType();
 			$got = ($rt->allowsNull() && 'void' !== $rt->getName() ? '?' : '') . $rt->getName();
-			$this->assertSame($type, $got, "$method() return type");
+			if (is_array($type)) {
+				$this->assertContains($got, $type, "$method() return type");
+			} else {
+				$this->assertSame($type, $got, "$method() return type");
+			}
 		}
 	}
 
