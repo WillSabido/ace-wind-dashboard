@@ -68,7 +68,7 @@ describe("pickRes (choose a data resolution for a time span)", () => {
     ]);
   });
 
-  test('uses the finest resolution that fits in 2000 points (the API\'s single-call "latest" limit)', () => {
+  test('uses the finest resolution that fits in its own "latest" limit', () => {
     expect(name(SITE, 2000)).toBe("1s");
     expect(name([res("1s", 1), res("600s", 600)], 2000)).toBe("1s");
   });
@@ -98,6 +98,40 @@ describe("pickRes (choose a data resolution for a time span)", () => {
 
   test("returns the object from the list (so callers can read seconds/refresh)", () => {
     expect(pickRes(SITE, 300)).toBe(SITE[0]);
+  });
+});
+
+describe('pickRes honours each resolution\'s own "latest" row limit', () => {
+  const withLimit = (sec, maxLatest) => ({
+    resolution: sec + "s",
+    seconds: sec,
+    refresh: sec,
+    max_page: 1000,
+    max_latest: maxLatest,
+  });
+  const name = (list, span) => {
+    const r = pickRes(list, span);
+    return r ? r.resolution : null;
+  };
+
+  test("a 1000-row limit moves 1500 s of 1-second data to the next resolution; a 2000-row limit keeps it", () => {
+    expect(name([withLimit(1, 1000), withLimit(10, 2000)], 1500)).toBe("10s");
+    expect(name([withLimit(1, 2000), withLimit(10, 2000)], 1500)).toBe("1s");
+  });
+
+  test("the boundary is exact: 1000 rows fit, 1001 do not", () => {
+    expect(name([withLimit(1, 1000), withLimit(10, 2000)], 1000)).toBe("1s");
+    expect(name([withLimit(1, 1000), withLimit(10, 2000)], 1001)).toBe("10s");
+  });
+
+  test("a resolution without a limit falls back to the 2000-row default", () => {
+    const noLimit = {
+      resolution: "1s",
+      seconds: 1,
+      refresh: 1,
+      max_page: 1000,
+    };
+    expect(pickRes([noLimit, withLimit(10, 2000)], 1500)).toBe(noLimit);
   });
 });
 

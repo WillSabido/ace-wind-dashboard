@@ -16,6 +16,7 @@ committed so the plugin works straight from a zip with no build step.
 | `src/dashboard.ts` | The `Dash` class (menus, tiles/status chip, chart, live refresh, CSV) |
 | `src/main.ts` | Entry point; bundled to `assets/js/dashboard.js` |
 | `src/reading/metrics.ts` | Live-reading measurements: units, formatting, gauge fraction and every animation input (`computeDisplay`) |
+| `src/reading/icon-motion.ts` | `IconMotion`: eases the looping icon animations' speed (Web Animations API `playbackRate`) without ever restarting them |
 | `src/reading/icons.ts` | Built-in animated SVG icons and `safeImageUrl` |
 | `src/reading/readings.ts` | `ReadingHub`: one shared poller per data set, back-off, visibility handling |
 | `src/reading/reading-view.ts` | `mountReading` builds and updates a tile (front end *and* editor preview); `initReadings` |
@@ -70,3 +71,18 @@ explicit: adding an untyped parameter or return type fails that test unless it i
 Level 9 additionally flags every use of `mixed`, almost all of it in the code that walks decoded API JSON
 (`get_catalogue()`). That code is already defensive (`??`, casts); making it provably typed would mean validating each
 field explicitly, which is a possible future hardening rather than missing type information.
+
+## Icon animation: why not CSS?
+
+The turbine blades, wind lines and bolt pulse are looping animations whose speed follows live data. A CSS animation can't
+change speed smoothly: changing `animation-duration` mid-cycle keeps the elapsed time but re-computes progress against the
+new duration, so the icon jumps (a flicker). Instead `IconMotion` creates each loop once with the Web Animations API at a
+fixed duration and only ever changes `playbackRate`, which keeps the current position. A small `requestAnimationFrame`
+loop eases the rate toward each new target and stops itself when everything has settled. `style.css` deliberately contains
+no `animation` or `@keyframes` (a test enforces this); the compass needle and gauge are positions, so CSS transitions move them.
+
+## Sampling rate
+
+Each block has `sampleSeconds` (0 = use the site's *Live refresh* setting, otherwise 1-60). `ReadingHub` polls a data set at
+the fastest rate any of its blocks asks for (never faster than the data changes) and delivers data to each block no more
+often than it asked.

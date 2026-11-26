@@ -2,8 +2,9 @@ import { catalogue } from '../api';
 import type { FieldInfo } from '../types';
 import { hIn, nowSeconds } from '../util';
 import { BUILT_IN, ICONS, resolveIcon, safeImageUrl } from './icons';
+import { IconMotion } from './icon-motion';
 import type { MetricSpec } from './metrics';
-import { CUSTOM, computeDisplay, customSpec, METRICS } from './metrics';
+import { CUSTOM, computeDisplay, customSpec, METRICS, sampleSeconds } from './metrics';
 import type { ReadingHub, Update } from './readings';
 import { hubFor } from './readings';
 import type { ReadingConfig } from './types';
@@ -42,7 +43,10 @@ export function mountReading(host: HTMLElement, cfg: ReadingConfig, opts: MountO
 
 	const iconName = cfg.icon;
 	let iconEl: HTMLElement | null = null;
+	let motion: IconMotion | null = null;
 	const placeIcon = (name: string): void => {
+		if (motion) motion.destroy();
+		motion = null;
 		if (iconEl) iconEl.remove();
 		iconEl = null;
 		if (name === 'none') return;
@@ -58,6 +62,7 @@ export function mountReading(host: HTMLElement, cfg: ReadingConfig, opts: MountO
 		}
 		iconEl = box;
 		root.insertBefore(box, root.firstChild);
+		if (name !== 'image') motion = new IconMotion(box, cfg.animate);
 	};
 
 	const body = hIn(doc, 'div', { class: 'acewd-r__body' });
@@ -95,17 +100,8 @@ export function mountReading(host: HTMLElement, cfg: ReadingConfig, opts: MountO
 		}
 		if (updatedEl) updatedEl.textContent = d.updated ? 'Updated ' + d.updated : '';
 
-		if (iconEl) {
-			const s = iconEl.style;
-			s.setProperty('--acewd-spin', (d.spin === null ? 8 : d.spin) + 's');
-			s.setProperty('--acewd-spin-play', d.spin === null || d.stale ? 'paused' : 'running');
-			s.setProperty('--acewd-flow', (d.flow === null ? 4 : d.flow) + 's');
-			s.setProperty('--acewd-flow-play', d.flow === null || d.stale ? 'paused' : 'running');
-			s.setProperty('--acewd-deg', d.deg + 'deg');
-			s.setProperty('--acewd-frac', String(d.fraction));
-			s.setProperty('--acewd-pulse', d.pulse + 's');
-			s.setProperty('--acewd-glow', d.glow + 'px');
-		}
+		// Hand the new targets to the icon. It eases toward them; nothing restarts.
+		if (motion) motion.update(d);
 	};
 
 	const start = (): void => {
@@ -113,7 +109,7 @@ export function mountReading(host: HTMLElement, cfg: ReadingConfig, opts: MountO
 		const resolved = resolveIcon(iconName, spec);
 		if (iconName === 'auto') placeIcon(resolved);
 		if (labelEl) labelEl.textContent = cfg.label || spec.label;
-		unsubscribe = hub.subscribe(spec.family, spec.field, render);
+		unsubscribe = hub.subscribe(spec.family, spec.field, render, sampleSeconds(cfg));
 	};
 
 	if (spec) {
@@ -139,6 +135,7 @@ export function mountReading(host: HTMLElement, cfg: ReadingConfig, opts: MountO
 		destroy(): void {
 			destroyed = true;
 			if (unsubscribe) unsubscribe();
+			if (motion) motion.destroy();
 			host.innerHTML = '';
 		}
 	};

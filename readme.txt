@@ -4,7 +4,7 @@ Tags: wind, energy, dashboard, chart, renewable, live data
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.4
+Stable tag: 1.2.0
 License: GPLv2 or later
 
 Live data dashboard for the Ambition Community Energy wind turbine, powered by the ACE public data API.
@@ -20,6 +20,7 @@ In the block editor add the **ACE Live Reading** block (Widgets category) to sho
 * **Measurement:** power output, share of rated output, wind speed (m/s, mph, km/h or knots), wind direction (compass point and/or degrees), rotor speed, or "Other measurement..." for any live value the API offers.
 * **Icon:** wind turbine, wind, compass, lightning bolt, gauge, your own image or SVG from the Media Library, or none. Place it left, right, above, or as a faint background.
 * **Animated by the real data:** the turbine turns at the actual rotor speed, wind lines flow faster in stronger wind, the compass needle points the way the wind is blowing, the bolt glows with power. Animation can be switched off per block and stops automatically for visitors who prefer reduced motion.
+* **Update every:** choose how often each block refreshes, from once a second to once a minute (or leave it on the site setting). Animation can be switched off per block and stops automatically for visitors who prefer reduced motion.
 * Colours, spacing, font size, borders and alignment use the normal block settings. The editor preview is live.
 * Any number of blocks on a page share one data request.
 
@@ -43,6 +44,9 @@ The data service refused the request, usually because the time period is too lon
 Open Settings > ACE Wind Dashboard > Diagnostics and click "Check timestamps now".
 
 == Changelog ==
+= 1.2.0 =
+ACE Live Reading block: the icon animations no longer flicker back to the start of their cycle when the measured value changes. Speeds now ease smoothly to each new value, and the compass needle takes the shortest way round. New "Update every" slider sets how often each block refreshes, from 1 second to once a minute; the shared poller serves each block only the updates it asked for.
+
 = 1.1.4 =
 Internal: full type information for the main plugin class (PHP parameter, return and property types, plus PHPDoc array shapes), checked with PHPStan at level 8. Settings read from the database are now always returned with the documented types, and the settings page's timestamp check builds its result in one place. No visible changes.
 

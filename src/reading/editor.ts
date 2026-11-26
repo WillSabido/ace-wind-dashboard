@@ -2,7 +2,7 @@ import { catalogue } from '../api';
 import type { Catalogue } from '../types';
 import {
 	BLOCK_NAME, DECIMAL_LABELS, DEFAULT_ATTRS, DIRECTION_OPTIONS, ENV_FALLBACK, ICON_OPTIONS, LAYOUT_OPTIONS, METRIC_OPTIONS,
-	buildConfig, familyChange, familyOptions, fieldOptions, metricChange, unitOptions
+	SAMPLE_MARKS, buildConfig, familyChange, familyOptions, fieldOptions, metricChange, sampleHelp, sampleLabel, unitOptions
 } from './block-model';
 import { CUSTOM } from './metrics';
 import { mountReading } from './reading-view';
@@ -57,6 +57,14 @@ export function registerBlock(wp: WpGlobal, env: ReadingEnv = ENV_FALLBACK): voi
 				label: __('Decimal places'), min: -1, max: 3, value: attrs.decimals,
 				onChange: (v: number | undefined) => set({ decimals: v === undefined ? -1 : v }),
 				renderTooltipContent: (v: number) => DECIMAL_LABELS[v + 1], help: __('-1 chooses a sensible number automatically.'),
+				__nextHasNoMarginBottom: true
+			}),
+			h(RangeControl, {
+				label: __('Update every'), min: 1, max: 60, step: 1, marks: SAMPLE_MARKS,
+				value: attrs.sampleSeconds > 0 ? attrs.sampleSeconds : env.liveRefresh,
+				onChange: (v: number | undefined) => set({ sampleSeconds: v === undefined ? 0 : v }),
+				allowReset: attrs.sampleSeconds > 0, resetFallbackValue: undefined,
+				renderTooltipContent: sampleLabel, help: __(sampleHelp(attrs.sampleSeconds, env.liveRefresh)),
 				__nextHasNoMarginBottom: true
 			}),
 			toggle('Show label', 'showLabel'),

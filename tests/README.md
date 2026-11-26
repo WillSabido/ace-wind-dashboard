@@ -3,7 +3,7 @@
 Two independent suites, neither needs a database, a WordPress install or network access.
 
 | Suite | Covers | Run |
-|---|---|---|
+| --- | --- | --- |
 | **PHPUnit** (`tests/Unit`) | REST proxy, catalogue, caching, rate-limit handling, settings sanitising, shortcode, uninstall | `composer install && vendor/bin/phpunit` (or just `phpunit`) |
 | **Jest** (`tests/js`) | `assets/js/dashboard.js`: helpers, menus, requests, chart rendering, live refresh, tiles, status chip, CSV export | `npm install && npm test` |
 
@@ -37,7 +37,7 @@ records its options and data; `fetch` is scripted. Jest fake timers drive the re
 `mount(cfg, handler, { built: true })` runs the bundle instead of the sources.
 
 ACE Live Reading block: `metrics.test.js` (formatting/animation inputs), `icons.test.js`, `readings-hub.test.js` (shared poller),
-`reading-view.test.js` (tile markup, layouts, live updates, failure states), `block-model.test.js` (also checks block.json against
+`icon-motion.test.js` (smooth speed changes; uses a fake Web Animations API that throws if anything restarts an animation), `reading-view.test.js` (tile markup, layouts, live updates, sampling rates, failure states), `block-model.test.js` (also checks block.json against
 the TypeScript defaults and the PHP whitelists), `block-editor.test.js` (inspector UI against a fake `wp` global); `reading-helpers.js`
 has the fixtures. PHP side: `tests/Unit/LiveReadingBlockTest.php`.
 

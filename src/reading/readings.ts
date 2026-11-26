@@ -15,7 +15,14 @@ export type Listener = (u: Update) => void;
 interface Sub {
 	field: string;
 	cb: Listener;
+	/** Seconds between the updates this subscriber wants. */
+	interval: number;
+	/** When (ms) it last received data; 0 = never. */
+	lastAt: number;
 }
+
+/** Allowance for timer jitter when deciding whether a subscriber's interval has elapsed (ms). */
+const JITTER_MS = 250;
 
 interface Group {
 	family: string;
@@ -37,21 +44,27 @@ export class ReadingHub {
 
 	constructor(private readonly rest: string, private readonly liveRefresh: number) {}
 
-	/** Start receiving readings of `field` in `family`. Returns an unsubscribe function. */
-	subscribe(family: string, field: string, cb: Listener): () => void {
+	/**
+	 * Start receiving readings of `field` in `family`. Returns an unsubscribe function.
+	 *
+	 * @param intervalS How often this subscriber wants an update, in seconds. The data set is polled at the
+	 *                  fastest rate any of its subscribers asks for; slower subscribers only get the updates they asked for.
+	 */
+	subscribe(family: string, field: string, cb: Listener, intervalS: number = this.liveRefresh): () => void {
 		let g = this.groups[family];
 		if (!g) {
 			g = this.groups[family] = { family, subs: [], timer: undefined, busy: false, fail: 0, retryAfter: 0, last: null };
 		}
 		const isNewField = !g.subs.some((s) => s.field === field);
-		const sub: Sub = { field, cb };
+		const sub: Sub = { field, cb, interval: Math.max(1, intervalS), lastAt: 0 };
 		g.subs.push(sub);
 		this.watchVisibility();
 
-		if (g.last) {
-			// A tile added later gets the latest known values straight away.
+		if (g.last && Object.prototype.hasOwnProperty.call(g.last.values, field)) {
+			// A tile added later gets the latest known values straight away (only if they include its field;
+			// otherwise it waits for the fresh poll below rather than being shown an answer without its value).
 			const snapshot = g.last;
-			window.setTimeout(() => { if (g.subs.indexOf(sub) >= 0) cb(snapshot); }, 0);
+			window.setTimeout(() => { if (g.subs.indexOf(sub) >= 0) { sub.lastAt = Date.now(); cb(snapshot); } }, 0);
 		}
 		if (g.subs.length === 1 || (isNewField && !g.busy)) {
 			window.clearTimeout(g.timer);
@@ -92,7 +105,9 @@ export class ReadingHub {
 			const f = cat.families.find((x) => x.family === g.family);
 			if (!f) throw Object.assign(new Error('Unknown data set: ' + g.family), { status: 404 });
 			const res = f.resolutions[0];
-			intervalS = res.seconds <= 1 ? Math.max(1, this.liveRefresh) : Math.max(res.refresh, 5);
+			// Poll as often as the most demanding subscriber wants, but never faster than the data itself changes.
+			const wanted = Math.max(1, Math.min(...g.subs.map((s) => s.interval)));
+			intervalS = res.seconds <= 1 ? wanted : Math.max(res.refresh, 5, wanted);
 			const fields = g.subs.map((s) => s.field).filter((v, i, a) => a.indexOf(v) === i);
 			return request<DataResponse>(this.rest, 'data', {
 				family: g.family, resolution: res.resolution, limit: 5, _b: nowSeconds(),
@@ -125,7 +140,15 @@ export class ReadingHub {
 
 	private deliver(g: Group, u: Update, remember = true): void {
 		if (remember) g.last = u;
-		g.subs.slice().forEach((s) => s.cb(u));
+		const now = Date.now();
+		g.subs.slice().forEach((s) => {
+			if (remember) {
+				// Data: respect each subscriber's own sampling interval.
+				if (s.lastAt !== 0 && now - s.lastAt < s.interval * 1000 - JITTER_MS) return;
+				s.lastAt = now;
+			}
+			s.cb(u);   // errors are always passed on straight away
+		});
 	}
 }
 

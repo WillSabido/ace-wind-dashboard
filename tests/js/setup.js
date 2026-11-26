@@ -14,6 +14,8 @@ afterEach(() => {
   document.body.innerHTML = "";
   delete window.uPlot;
   delete window.ResizeObserver;
+  delete Element.prototype.animate; // fakes installed by the icon tests
+  delete window.matchMedia;
   delete global.fetch;
   delete document.hidden; // remove any per-test override; falls back to jsdom's prototype getter
 });

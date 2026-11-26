@@ -4,7 +4,7 @@
  * Plugin Name:       ACE Wind Turbine Dashboard
  * Plugin URI:        https://ambitioncommunityenergy.org/
  * Description:       Live data dashboard for the Ambition Community Energy wind turbine, powered by the ACE public data API. Add it with the [ace_wind_dashboard] shortcode, or add specified live readings with the "ACE Live Reading" block.
- * Version:           1.1.4
+ * Version:           1.2.0
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            Will Sabido
@@ -41,19 +41,19 @@ final class ACE_Wind_Dashboard
 {
 
 	/** Plugin version; also used to cache-bust the enqueued scripts and styles. */
-	const VERSION = '1.1.4';
+	const VERSION = '1.2.0';
 
 	/** Name of the option that stores the plugin settings. */
-	const OPT     = 'ace_wind_options';
+	const OPT = 'ace_wind_options';
 
 	/** REST namespace of the proxy routes (/wp-json/ace-wind/v1/...). */
-	const NS      = 'ace-wind/v1';
+	const NS = 'ace-wind/v1';
 
 	/** Hard limit on points in one chart request. */
 	const MAX_POINTS = 12000;
 
 	/** Hard limit on sequential upstream pages fetched for one chart request. */
-	const MAX_PAGES  = 12;
+	const MAX_PAGES = 12;
 
 	/** Seconds from 1601-01-01 (the Windows FILETIME epoch) to 1970-01-01. */
 	const FILETIME_EPOCH = 11644473600;
@@ -235,7 +235,7 @@ final class ACE_Wind_Dashboard
 	/**
 	 * Mark a response as uncacheable by browsers, CDNs and WordPress cache plugins.
 	 * Live readings must never be served from a cache; our own transients already protect the upstream API.
-	 * 
+	 *
 	 * @param WP_REST_Response $resp The response to mark.
 	 * @return WP_REST_Response The same response, for chaining.
 	 */
@@ -697,9 +697,9 @@ final class ACE_Wind_Dashboard
 		foreach (array_merge(self::ts_encodings(), array('labview (1904 epoch, s)' => array(1, 2082844800))) as $label => $enc) {
 			$u       = (float) $newest / $enc[0] - $enc[1];
 			$cands[] = array(
-				'label'  => $label,
-				'utc'    => self::fmt_utc($u),
-				'delta'  => abs($u) < 253402300799 ? (int) round($u - $server_now) : null,
+				'label' => $label,
+				'utc'   => self::fmt_utc($u),
+				'delta' => abs($u) < 253402300799 ? (int) round($u - $server_now) : null,
 			);
 		}
 
@@ -724,7 +724,6 @@ final class ACE_Wind_Dashboard
 		if (is_string($date) && strtotime($date)) {
 			$out['api_clock_skew'] = (int) strtotime($date) - $server_now;
 		}
-
 		return $out;
 	}
 
