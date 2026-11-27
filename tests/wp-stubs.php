@@ -27,7 +27,7 @@ class ACE_Test_Env
 	public static $actions         = array();
 	public static $block_types     = array();
 	public static $ttls            = array();
-	/** When set, apply_filters( 'ace_wind_now' ) returns this instead of the real time. */
+	/** @var int|null When set, apply_filters( 'ace_wind_now' ) returns this instead of the real time. */
 	public static $now             = null;
 	public static $inline_scripts  = array();
 
@@ -48,7 +48,7 @@ class ACE_Fake_Wpdb
 {
 	public $options = 'wp_options';
 	public $queries = array();
-	public function query($sql)
+	public function query(string $sql)
 	{
 		$this->queries[] = $sql;
 		return 1;
@@ -60,8 +60,11 @@ $GLOBALS['wpdb'] = new ACE_Fake_Wpdb();
 
 class WP_Error
 {
+	/** @var string|int */
 	public $code;
+	/** @var string */
 	public $message;
+	/** @var mixed */
 	public $data;
 	public function __construct($code = '', $message = '', $data = '')
 	{
@@ -85,7 +88,9 @@ class WP_Error
 
 class WP_REST_Response
 {
+	/** @var mixed */
 	public $data;
+	/** @var int */
 	public $status;
 	public $headers = array();
 	public function __construct($data = null, $status = 200)
@@ -93,7 +98,7 @@ class WP_REST_Response
 		$this->data = $data;
 		$this->status = $status;
 	}
-	public function header($k, $v)
+	public function header(string $k, string $v)
 	{
 		$this->headers[$k] = $v;
 	}
@@ -105,6 +110,7 @@ class WP_REST_Response
 
 class WP_REST_Request implements ArrayAccess
 {
+	/** @var array<string,mixed> */
 	private $p;
 	public function __construct(array $p = array())
 	{
@@ -131,37 +137,37 @@ class WP_REST_Request implements ArrayAccess
 
 /* ---- Hooks / registration ---- */
 
-function add_action($hook, $cb, $prio = 10, $args = 1)
+function add_action(string $hook, callable $cb, int $prio = 10, int $args = 1)
 {
 	ACE_Test_Env::$hooks[] = array('action', $hook, $cb);
 }
-function add_filter($hook, $cb, $prio = 10, $args = 1)
+function add_filter(string $hook, callable $cb, int $prio = 10, int $args = 1)
 {
 	ACE_Test_Env::$hooks[] = array('filter', $hook, $cb);
 }
-function add_shortcode($tag, $cb)
+function add_shortcode(string $tag, callable $cb)
 {
 	ACE_Test_Env::$shortcodes[$tag] = $cb;
 	ACE_Test_Env::$hooks[] = array('shortcode', $tag, $cb);
 }
-function apply_filters($tag, $value, ...$args)
+function apply_filters(string $tag, mixed $value, ...$args)
 {
 	return ('ace_wind_now' === $tag && null !== ACE_Test_Env::$now) ? ACE_Test_Env::$now : $value;
 }
-function do_action($tag, ...$args)
+function do_action(string $tag, mixed ...$args)
 {
 	ACE_Test_Env::$actions[] = array_merge(array($tag), $args);
 }
-function register_block_type($path, $args = array())
+function register_block_type(string $path, $args = array())
 {
 	ACE_Test_Env::$block_types[] = array('path' => $path, 'args' => $args);
 	return true;
 }
-function generate_block_asset_handle($name, $field)
+function generate_block_asset_handle(string $name, string $field)
 {
 	return str_replace('/', '-', $name) . '-' . strtolower(preg_replace('/([A-Z])/', '-$1', $field));
 }
-function wp_add_inline_script($handle, $data, $position = 'after')
+function wp_add_inline_script(string $handle, string $data, string $position = 'after')
 {
 	ACE_Test_Env::$inline_scripts[] = array($handle, $data, $position);
 	return true;
@@ -170,17 +176,17 @@ function get_block_wrapper_attributes($extra = array())
 {
 	return 'class="wp-block-ace-wind-live-reading"';
 }
-function sanitize_hex_color($c)
+function sanitize_hex_color(mixed $c)
 {
 	return preg_match('/^#([A-Fa-f0-9]{3}){1,2}$/', (string) $c) ? $c : null;
 }
-function register_rest_route($ns, $route, $args)
+function register_rest_route(string $ns, string $route, array $args)
 {
 	ACE_Test_Env::$routes[$ns . $route] = $args;
 }
 function register_setting(...$a) {}
 function add_options_page(...$a) {}
-function plugin_basename($f)
+function plugin_basename(string $f): string
 {
 	return basename(dirname($f)) . '/' . basename($f);
 }
@@ -188,23 +194,23 @@ function plugin_dir_url($f)
 {
 	return 'https://example.test/wp-content/plugins/ace-wind-dashboard/';
 }
-function wp_register_style($h, ...$a)
+function wp_register_style(string $h, ...$a)
 {
 	ACE_Test_Env::$enqueued[] = array('register_style', $h);
 }
-function wp_register_script($h, ...$a)
+function wp_register_script(string $h, ...$a)
 {
 	ACE_Test_Env::$enqueued[] = array('register_script', $h);
 }
-function wp_enqueue_style($h)
+function wp_enqueue_style(string $h)
 {
 	ACE_Test_Env::$enqueued[] = array('style', $h);
 }
-function wp_enqueue_script($h)
+function wp_enqueue_script(string $h)
 {
 	ACE_Test_Env::$enqueued[] = array('script', $h);
 }
-function shortcode_atts($defaults, $atts, $tag = '')
+function shortcode_atts(array $defaults, mixed $atts, string $tag = ''): array
 {
 	$atts = (array) $atts;
 	$out  = array();
@@ -216,26 +222,26 @@ function shortcode_atts($defaults, $atts, $tag = '')
 
 /* ---- Options / transients / cache ---- */
 
-function get_option($k, $d = false)
+function get_option(string $k, $d = false)
 {
 	return ACE_Test_Env::$options[$k] ?? $d;
 }
-function update_option($k, $v)
+function update_option(string $k, mixed $v)
 {
 	ACE_Test_Env::$options[$k] = $v;
 	return true;
 }
-function delete_option($k)
+function delete_option(string $k)
 {
 	ACE_Test_Env::$deleted_options[] = $k;
 	unset(ACE_Test_Env::$options[$k]);
 	return true;
 }
-function get_transient($k)
+function get_transient(string $k)
 {
 	return ACE_Test_Env::$transients[$k] ?? false;
 }
-function set_transient($k, $v, $t = 0)
+function set_transient(string $k, mixed $v, int $t = 0)
 {
 	ACE_Test_Env::$transients[$k] = $v;
 	ACE_Test_Env::$ttls[$k] = $t;
@@ -249,7 +255,7 @@ function wp_cache_flush()
 
 /* ---- HTTP ---- */
 
-function wp_safe_remote_get($url, $args = array())
+function wp_safe_remote_get(string $url, array $args = array())
 {
 	ACE_Test_Env::$http_calls[] = $url;
 	if (! ACE_Test_Env::$http) {
@@ -257,38 +263,38 @@ function wp_safe_remote_get($url, $args = array())
 	}
 	return call_user_func(ACE_Test_Env::$http, $url);
 }
-function wp_remote_retrieve_response_code($r)
+function wp_remote_retrieve_response_code(array $r)
 {
 	return $r['code'] ?? 0;
 }
-function wp_remote_retrieve_body($r)
+function wp_remote_retrieve_body(array $r)
 {
 	return $r['body'] ?? '';
 }
-function wp_remote_retrieve_header($r, $h)
+function wp_remote_retrieve_header(array $r, string $h)
 {
 	return $r['headers'][strtolower($h)] ?? '';
 }
 
 /* ---- Utilities / sanitising / escaping ---- */
 
-function is_wp_error($x)
+function is_wp_error(mixed $x)
 {
 	return $x instanceof WP_Error;
 }
-function wp_parse_args($a, $d = array())
+function wp_parse_args(mixed $a, $d = array())
 {
 	return array_merge($d, is_array($a) ? $a : array());
 }
-function wp_list_pluck($list, $field)
+function wp_list_pluck(array $list, string $field)
 {
 	return array_column($list, $field);
 }
-function wp_json_encode($d, $f = 0)
+function wp_json_encode(mixed $d, $f = 0)
 {
 	return json_encode($d, $f);
 }
-function untrailingslashit($s)
+function untrailingslashit(string $s)
 {
 	return rtrim($s, '/\\');
 }
@@ -300,23 +306,23 @@ function rest_url($p = '')
 {
 	return 'https://example.test/wp-json/' . ltrim($p, '/');
 }
-function esc_html__($s, $d = '')
+function esc_html__(string $s, string $d = '')
 {
 	return htmlspecialchars($s, ENT_QUOTES);
 }
-function esc_html($s)
+function esc_html(mixed $s)
 {
 	return htmlspecialchars($s, ENT_QUOTES);
 }
-function esc_attr($s)
+function esc_attr(mixed $s)
 {
 	return htmlspecialchars($s, ENT_QUOTES);
 }
-function esc_url($s)
+function esc_url(mixed $s)
 {
 	return $s;
 }
-function esc_url_raw($url, $protocols = null)
+function esc_url_raw(mixed $url, mixed $protocols = null)
 {
 	$url = trim((string) $url);
 	if ('' !== $url && '/' === $url[0] && (! isset($url[1]) || '/' !== $url[1])) {
@@ -329,15 +335,15 @@ function esc_url_raw($url, $protocols = null)
 	}
 	return $url;
 }
-function sanitize_text_field($s)
+function sanitize_text_field(mixed $s)
 {
 	return trim(strip_tags((string) $s));
 }
-function sanitize_key($s)
+function sanitize_key(mixed $s)
 {
 	return preg_replace('/[^a-z0-9_\-]/', '', strtolower((string) $s));
 }
-function absint($n)
+function absint(mixed $n)
 {
 	return abs((int) $n);
 }

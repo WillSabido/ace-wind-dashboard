@@ -44,7 +44,7 @@ class SettingsTest extends ACE_Wind_TestCase
 	}
 
 	/** @dataProvider bad_urls */
-	public function test_sanitize_rejects_bad_api_urls_and_falls_back_to_default($url)
+	public function test_sanitize_rejects_bad_api_urls_and_falls_back_to_default(string $url)
 	{
 		$this->assertSame('https://ace-api.duckdns.org', $this->plugin->sanitize(array('api_base' => $url))['api_base']);
 	}
@@ -61,7 +61,7 @@ class SettingsTest extends ACE_Wind_TestCase
 	}
 
 	/** @dataProvider refresh_cases */
-	public function test_live_refresh_is_clamped($in, $expected)
+	public function test_live_refresh_is_clamped(int|string $in, int $expected)
 	{
 		$this->assertSame($expected, $this->plugin->sanitize(array('live_refresh' => $in))['live_refresh']);
 	}

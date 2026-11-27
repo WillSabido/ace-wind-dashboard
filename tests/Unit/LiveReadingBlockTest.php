@@ -10,7 +10,7 @@ class LiveReadingBlockTest extends ACE_Wind_TestCase {
 		$this->block = new ACE_Wind_Live_Reading( $this->plugin );
 	}
 
-	private function config_from( $html ) {
+	private function config_from( string $html ): array {
 		$this->assertSame( 1, preg_match( '/data-config="([^"]*)"/', $html, $m ), 'data-config present' );
 		$cfg = json_decode( html_entity_decode( $m[1], ENT_QUOTES ), true );
 		$this->assertIsArray( $cfg );
@@ -94,7 +94,7 @@ class LiveReadingBlockTest extends ACE_Wind_TestCase {
 	}
 
 	/** @dataProvider bad_choices */
-	public function test_unknown_choices_fall_back_to_the_default( $key, $bad, $expected ) {
+	public function test_unknown_choices_fall_back_to_the_default( string $key, string $bad, string $expected ) {
 		$this->assertSame( $expected, ACE_Wind_Live_Reading::normalize( array( $key => $bad ) )[ $key ] );
 	}
 
@@ -108,7 +108,7 @@ class LiveReadingBlockTest extends ACE_Wind_TestCase {
 	}
 
 	/** @dataProvider good_choices */
-	public function test_every_allowed_choice_is_accepted( $key, $value ) {
+	public function test_every_allowed_choice_is_accepted( string $key, string $value ) {
 		$this->assertSame( $value, ACE_Wind_Live_Reading::normalize( array( $key => $value ) )[ $key ] );
 	}
 
@@ -142,7 +142,12 @@ class LiveReadingBlockTest extends ACE_Wind_TestCase {
 		);
 	}
 
-	/** @dataProvider numbers */
+	/**
+	 * @param string $key
+	 * @param mixed  $in
+	 * @param int    $out
+	 * @dataProvider numbers
+	 */
 	public function test_numbers_are_clamped( $key, $in, $out ) {
 		$this->assertSame( $out, ACE_Wind_Live_Reading::normalize( array( $key => $in ) )[ $key ] );
 	}
@@ -178,7 +183,7 @@ class LiveReadingBlockTest extends ACE_Wind_TestCase {
 	}
 
 	/** @dataProvider icon_urls */
-	public function test_icon_url_only_allows_http_https_and_site_relative( $in, $out ) {
+	public function test_icon_url_only_allows_http_https_and_site_relative( string $in, string $out ) {
 		$this->assertSame( $out, ACE_Wind_Live_Reading::normalize( array( 'iconUrl' => $in ) )['iconUrl'] );
 	}
 

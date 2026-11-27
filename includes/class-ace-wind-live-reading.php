@@ -96,11 +96,20 @@ final class ACE_Wind_Live_Reading
 		}
 	}
 
+	/**
+	 * @param mixed $v
+	 * @return bool
+	 */
 	private static function bool($v)
 	{
-		return filter_var($v, FILTER_VALIDATE_BOOLEAN);
+		return (bool) filter_var($v, FILTER_VALIDATE_BOOLEAN);
 	}
 
+	/**
+	 * @param mixed $v
+	 * @param mixed $fallback
+	 * @return mixed
+	 */
 	private static function choice($v, array $allowed, $fallback)
 	{
 		return in_array($v, $allowed, true) ? $v : $fallback;

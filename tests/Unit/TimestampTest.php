@@ -2,6 +2,7 @@
 /** The API only says "integer" for timestamps, so the plugin works out the unit itself. */
 class TimestampTest extends ACE_Wind_TestCase {
 
+	/** @param int|float $raw */
 	private function norm( $raw ) {
 		$m = new ReflectionMethod( ACE_Wind_Dashboard::class, 'norm_ts' );
 		$m->setAccessible( true );
@@ -20,7 +21,11 @@ class TimestampTest extends ACE_Wind_TestCase {
 		);
 	}
 
-	/** @dataProvider encodings */
+	/**
+	 * @dataProvider encodings
+	 * @param int|float $raw
+	 * @param string $unit
+	 */
 	public function test_every_supported_unit_normalises_to_the_same_unix_seconds( $raw, $unit ) {
 		$this->assertEqualsWithDelta( 1790000000, $this->norm( $raw ), 1.0 );
 		$this->assertSame( $unit, ACE_Wind_Dashboard::detect_ts( $raw )[0] );
@@ -39,7 +44,11 @@ class TimestampTest extends ACE_Wind_TestCase {
 		);
 	}
 
-	/** @dataProvider window_edges */
+	/**
+	 * @dataProvider window_edges
+	 * @param int  $raw
+	 * @param bool $recognised
+	 */
 	public function test_plausibility_window_is_2000_to_2100( $raw, $recognised ) {
 		$this->assertSame( $recognised, null !== ACE_Wind_Dashboard::detect_ts( $raw ) );
 	}
@@ -54,7 +63,10 @@ class TimestampTest extends ACE_Wind_TestCase {
 		return array( 'seconds' => array( 1 ), 'milliseconds' => array( 1000 ), 'microseconds' => array( 1000000 ), 'nanoseconds' => array( 1000000000 ) );
 	}
 
-	/** @dataProvider units */
+	/**
+	 * @dataProvider units
+	 * @param int $mult
+	 */
 	public function test_rest_data_returns_unix_seconds_whatever_the_api_unit( $mult ) {
 		ACE_Test_Env::$http = function ( $url ) use ( $mult ) {
 			if ( strpos( $url, '/latest' ) === false ) { return $this->route( $url ); }

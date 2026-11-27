@@ -13,9 +13,14 @@ abstract class ACE_Wind_TestCase extends TestCase
 	protected $plugin;
 
 	/** Mutable fixtures; tests tweak these before calling the plugin. */
+	/** @var array */
 	protected $families;
+
+	/** @var array */
 	protected $assets;
-	/** Pages returned by /range (each: array( 'timestamps' => [], 'series' => [] )). Null = auto-generate. */
+	/** Pages returned by /range (each: array( 'timestamps' => [], 'series' => [] )). Null = auto-generate.
+	 * @var array|null
+	 */
 	protected $range_pages = null;
 	/** If true, /range always reports has_more (to test the page cap). */
 	protected $range_endless = false;
@@ -37,6 +42,7 @@ abstract class ACE_Wind_TestCase extends TestCase
 
 	/* ---------- fixtures ---------- */
 
+	/** @param string $res */
 	public static function cap($res, $page = 1000, $latest = 2000, $refresh = 1)
 	{
 		return array(
@@ -89,7 +95,9 @@ abstract class ACE_Wind_TestCase extends TestCase
 		);
 	}
 
-	/** Build an API-shaped page of $n rows for the requested fields. */
+	/** Build an API-shaped page of $n rows for the requested fields.
+	 * @param int $n
+	 */
 	protected function make_page(array $fields, $n, $offset = 0, $has_more = false, $cursor = null)
 	{
 		$ts = array();
@@ -108,12 +116,18 @@ abstract class ACE_Wind_TestCase extends TestCase
 		);
 	}
 
-	protected function ok($body)
+	/** @param array $body */
+	protected function ok(array $body)
 	{
 		return array('code' => 200, 'body' => json_encode($body), 'headers' => array());
 	}
 
-	/** The fake API router (installed as the HTTP handler). */
+	/**
+	 * The fake API router (installed as the HTTP handler).
+	 *
+	 * @param string $url
+	 * @return array
+	 */
 	public function route($url)
 	{
 		$path = parse_url($url, PHP_URL_PATH);
@@ -166,6 +180,7 @@ abstract class ACE_Wind_TestCase extends TestCase
 		return array(parse_url($url, PHP_URL_PATH), $q);
 	}
 
+	/** @param string $needle */
 	protected function calls_matching($needle)
 	{
 		return array_values(array_filter(ACE_Test_Env::$http_calls, function ($u) use ($needle) {
@@ -173,7 +188,11 @@ abstract class ACE_Wind_TestCase extends TestCase
 		}));
 	}
 
-	protected function assertErrorResponse($resp, $status, $code = null)
+	/**
+	 * @param int         $status
+	 * @param string|null $code
+	 */
+	protected function assertErrorResponse(WP_REST_Response $resp, $status, $code = null)
 	{
 		$this->assertInstanceOf(WP_REST_Response::class, $resp);
 		$this->assertSame($status, $resp->status, 'HTTP status');

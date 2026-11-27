@@ -11,6 +11,11 @@ class CatalogueTest extends ACE_Wind_TestCase
 		return $resp->data;
 	}
 
+	/**
+	 * @param array  $cat
+	 * @param string $name
+	 * @return array|null
+	 */
 	private function family($cat, $name)
 	{
 		foreach ($cat['families'] as $f) {
@@ -98,7 +103,12 @@ class CatalogueTest extends ACE_Wind_TestCase
 		);
 	}
 
-	/** @dataProvider latest_limits */
+	/**
+	 * @dataProvider latest_limits
+	 * @param int $latest
+	 * @param int $page
+	 * @param int $expected
+	 */
 	public function test_the_effective_latest_limit_is_the_lower_of_the_advertised_latest_and_page_limits($latest, $page, $expected)
 	{
 		$this->families = array(array(

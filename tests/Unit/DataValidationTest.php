@@ -24,7 +24,11 @@ class DataValidationTest extends ACE_Wind_TestCase
 		);
 	}
 
-	/** @dataProvider bad_requests */
+	/**
+	 * @dataProvider bad_requests
+	 * @param array  $params
+	 * @param string $code
+	 */
 	public function test_bad_requests_are_rejected_with_400_and_never_reach_the_data_endpoints(array $params, $code)
 	{
 		$this->assertErrorResponse($this->data($params), 400, $code);

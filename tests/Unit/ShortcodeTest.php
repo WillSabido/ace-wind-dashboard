@@ -8,7 +8,7 @@ class ShortcodeTest extends ACE_Wind_TestCase
 	}
 
 	/** Extract and decode the data-config JSON from the rendered container. */
-	private function config($html)
+	private function config(string $html)
 	{
 		$this->assertSame(1, preg_match('/data-config="([^"]*)"/', $html, $m), 'data-config attribute present');
 		$cfg = json_decode(html_entity_decode($m[1], ENT_QUOTES), true);
@@ -77,7 +77,7 @@ class ShortcodeTest extends ACE_Wind_TestCase
 	}
 
 	/** @dataProvider height_cases */
-	public function test_height_is_clamped($in, $expected)
+	public function test_height_is_clamped(mixed $in, int $expected)
 	{
 		$this->assertSame($expected, $this->config($this->render(array('height' => $in)))['height']);
 	}

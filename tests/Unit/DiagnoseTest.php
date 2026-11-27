@@ -5,7 +5,7 @@ class DiagnoseTest extends ACE_Wind_TestCase
 {
 
 	/** Make the API's newest record $age seconds old, written as $unit_mult x seconds. */
-	private function feed($age, $unit_mult = 1, array $headers = array())
+	private function feed(int $age, int $unit_mult = 1, array $headers = array())
 	{
 		ACE_Test_Env::$http = function ($url) use ($age, $unit_mult, $headers) {
 			$t = (time() - $age) * $unit_mult;
@@ -35,7 +35,7 @@ class DiagnoseTest extends ACE_Wind_TestCase
 	}
 
 	/** @dataProvider other_units */
-	public function test_other_units_are_detected_and_still_judged_ok($mult, $label)
+	public function test_other_units_are_detected_and_still_judged_ok(int $mult, string $label)
 	{
 		$d = $this->feed(1, $mult);
 		$this->assertSame('ok', $d['verdict']);
@@ -54,7 +54,7 @@ class DiagnoseTest extends ACE_Wind_TestCase
 	}
 
 	/** @dataProvider offsets */
-	public function test_clean_multiples_of_15_minutes_are_reported_as_a_time_zone_offset($age, $direction)
+	public function test_clean_multiples_of_15_minutes_are_reported_as_a_time_zone_offset(int $age, string $direction)
 	{
 		$d = $this->feed($age);
 		$this->assertSame('offset', $d['verdict']);

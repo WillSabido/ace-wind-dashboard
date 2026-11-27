@@ -10,7 +10,7 @@ class UpstreamTest extends ACE_Wind_TestCase
 		$this->plugin->rest_catalogue();
 	}
 
-	private function respond($code, $body = '{}', array $headers = array())
+	private function respond(int $code, string $body = '{}', array $headers = array())
 	{
 		$inner = ACE_Test_Env::$http;
 		ACE_Test_Env::$http = function ($url) use ($code, $body, $headers, $inner) {
@@ -135,7 +135,7 @@ class UpstreamTest extends ACE_Wind_TestCase
 	}
 
 	/** @dataProvider error_bodies */
-	public function test_the_apis_own_reason_is_passed_through_for_client_errors($body, $expected)
+	public function test_the_apis_own_reason_is_passed_through_for_client_errors(array $body, string $expected)
 	{
 		$this->warm();
 		$this->respond(400, json_encode($body));

@@ -26,7 +26,7 @@ class DataLatestTest extends ACE_Wind_TestCase
 
 	/** The real API refuses a "latest" request for more than 1000 1-second rows. */
 	/** @dataProvider row_boundary */
-	public function test_more_than_1000_one_second_rows_use_the_paged_range_endpoint_not_latest($span, $endpoint)
+	public function test_more_than_1000_one_second_rows_use_the_paged_range_endpoint_not_latest(int $span, string $endpoint)
 	{
 		$this->data($this->live_params(array('span' => $span)));
 		list($path, $q) = $this->last_call();
@@ -63,7 +63,7 @@ class DataLatestTest extends ACE_Wind_TestCase
 	/* ---- if the API refuses a "latest" request anyway ---- */
 
 	/** Make /latest fail with the given response while everything else works. */
-	private function latest_fails($code, $body)
+	private function latest_fails(int $code, array $body)
 	{
 		$inner = ACE_Test_Env::$http;
 		ACE_Test_Env::$http = function ($url) use ($code, $body, $inner) {

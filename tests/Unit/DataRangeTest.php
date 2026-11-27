@@ -42,7 +42,7 @@ class DataRangeTest extends ACE_Wind_TestCase
 	}
 
 	/** @dataProvider windows */
-	public function test_the_window_end_is_rounded_up_to_a_resolution_appropriate_bucket($resolution, $span, $expected_end)
+	public function test_the_window_end_is_rounded_up_to_a_resolution_appropriate_bucket(string $resolution, int $span, int $expected_end)
 	{
 		ACE_Test_Env::$now = 1790000001;
 		$fields = '10m' === $resolution ? 'wind_speed_mean' : 'aggregate_active_power';

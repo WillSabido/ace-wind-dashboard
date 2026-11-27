@@ -4,7 +4,7 @@
 class RegistrationTest extends ACE_Wind_TestCase
 {
 
-	private function boot_hooks($type, $name)
+	private function boot_hooks(string $type, string $name)
 	{
 		return array_values(array_filter(ACE_Test_Env::$boot_hooks, function ($h) use ($type, $name) {
 			return $h[0] === $type && $h[1] === $name;
